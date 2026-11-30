@@ -44,87 +44,6 @@ static unsigned get_value_object_hash(const JvmtiHeapwalkObject & obj) {
   return get_value_object_hash(obj.holder_or_obj(), obj.offset(), obj.value_klass());
 }
 
-static bool equal_oops(oop obj1, oop obj2); // forward declaration
-
-static bool equal_fields(char type, oop obj1, int offset1, oop obj2, int offset2) {
-  switch (type) {
-  case JVM_SIGNATURE_BOOLEAN:
-    return obj1->bool_field(offset1) == obj2->bool_field(offset2);
-  case JVM_SIGNATURE_CHAR:
-    return obj1->char_field(offset1) == obj2->char_field(offset2);
-  case JVM_SIGNATURE_FLOAT:
-    return *obj1->field_addr<juint>(offset1) == *obj2->field_addr<juint>(offset2);
-  case JVM_SIGNATURE_DOUBLE:
-    return *obj1->field_addr<julong>(offset1) == *obj2->field_addr<julong>(offset2);
-  case JVM_SIGNATURE_BYTE:
-    return obj1->byte_field(offset1) == obj2->byte_field(offset2);
-  case JVM_SIGNATURE_SHORT:
-    return obj1->short_field(offset1) == obj2->short_field(offset2);
-  case JVM_SIGNATURE_INT:
-    return obj1->int_field(offset1) == obj2->int_field(offset2);
-  case JVM_SIGNATURE_LONG:
-    return obj1->long_field(offset1) == obj2->long_field(offset2);
-  case JVM_SIGNATURE_CLASS:
-  case JVM_SIGNATURE_ARRAY:
-    return equal_oops(obj1->obj_field(offset1), obj2->obj_field(offset2));
-  }
-  ShouldNotReachHere();
-}
-
-static bool is_null_flat_field(oop obj, int offset, ValueKlass* klass) {
-  return klass->is_payload_marked_as_null(cast_from_oop<address>(obj) + offset);
-}
-
-// For heap-allocated objects offset is 0 and 'klass' is obj1->klass() (== obj2->klass()).
-// For flattened objects offset is the offset in the holder object, 'klass' is value object class.
-// The object must be prechecked for non-null values.
-bool equal_value_objects(oop obj1, int offset1, oop obj2, int offset2, ValueKlass* klass) {
-  for (HierarchicalFieldStream<JavaFieldStream> fld(klass); !fld.done(); fld.next()) {
-    // ignore static fields
-    if (fld.access_flags().is_static()) {
-      continue;
-    }
-    int field_offset1 = offset1 + fld.offset() - (offset1 > 0 ? klass->payload_offset() : 0);
-    int field_offset2 = offset2 + fld.offset() - (offset2 > 0 ? klass->payload_offset() : 0);
-    if (fld.is_flat()) { // flat value field
-      InstanceKlass* holder_klass = fld.field_descriptor().field_holder();
-      ValueKlass* field_klass = holder_klass->get_value_type_field_klass(fld.index());
-      if (!fld.is_null_free_value_type()) {
-        bool field1_is_null = is_null_flat_field(obj1, field_offset1, field_klass);
-        bool field2_is_null = is_null_flat_field(obj2, field_offset2, field_klass);
-        if (field1_is_null != field2_is_null) {
-          return false;
-        }
-        if (field1_is_null) { // if both fields are null, go to next field
-          continue;
-        }
-      }
-
-      if (!equal_value_objects(obj1, field_offset1, obj2, field_offset2, field_klass)) {
-        return false;
-      }
-    } else {
-      if (!equal_fields(fld.signature()->char_at(0), obj1, field_offset1, obj2, field_offset2)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-// handles null oops
-static bool equal_oops(oop obj1, oop obj2) {
-  if (obj1 == obj2) {
-    return true;
-  }
-
-  if (obj1 != nullptr && obj2 != nullptr && obj1->klass() == obj2->klass() && obj1->is_value_type()) {
-    ValueKlass* vk = ValueKlass::cast(obj1->klass());
-    return equal_value_objects(obj1, 0, obj2, 0, vk);
-  }
-  return false;
-}
-
 bool JvmtiHeapwalkObject::equals(const JvmtiHeapwalkObject& obj1, const JvmtiHeapwalkObject& obj2) {
   if (obj1 == obj2) { // the same oop/offset/value_klass
     return true;
@@ -132,7 +51,7 @@ bool JvmtiHeapwalkObject::equals(const JvmtiHeapwalkObject& obj1, const JvmtiHea
 
   if (obj1.is_value() && obj1.value_klass() == obj2.value_klass()) {
     // instances of the same value class
-    return equal_value_objects(obj1.holder_or_obj(), obj1.offset(), obj2.holder_or_obj(), obj2.offset(), obj1.value_klass());
+    return obj1.value_klass()->equal_value_objects(obj1.holder_or_obj(), obj1.offset(), obj2.holder_or_obj(), obj2.offset());
   }
   return false;
 }
@@ -364,7 +283,7 @@ bool JvmtiValueTagMapKey::equals(const JvmtiValueTagMapKey& lhs, const JvmtiValu
   if (lhs._value_klass == rhs._value_klass) {
     oop lhs_obj = lhs._holder != nullptr ? lhs._holder : lhs._h.peek();
     oop rhs_obj = rhs._holder != nullptr ? rhs._holder : rhs._h.peek();
-    return equal_value_objects(lhs_obj, lhs._offset, rhs_obj, rhs._offset, lhs._value_klass);
+    return lhs._value_klass->equal_value_objects(lhs_obj, lhs._offset, rhs_obj, rhs._offset);
   }
   return false;
 }

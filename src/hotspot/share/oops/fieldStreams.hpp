@@ -287,7 +287,7 @@ template<typename FieldStreamType>
 class HierarchicalFieldStream final : public HierarchicalFieldStreamBase<FieldStreamType>  {
  private:
   const Array<InstanceKlass*>* _interfaces;
-  InstanceKlass* _next_klass; // null indicates no more type to visit
+  const InstanceKlass* _next_klass; // null indicates no more type to visit
   FieldStreamType _current_stream;
   int _interface_index;
 
@@ -298,9 +298,9 @@ class HierarchicalFieldStream final : public HierarchicalFieldStreamBase<FieldSt
     next_stream_if_done();
   }
 
-  InstanceKlass* next_klass_with_fields() {
+  const InstanceKlass* next_klass_with_fields() {
     assert(_next_klass != nullptr, "reached end of types already");
-    InstanceKlass* result = _next_klass;
+    const InstanceKlass* result = _next_klass;
     do  {
       if (!result->is_interface() && result->super() != nullptr) {
         result = result->super();
@@ -326,7 +326,7 @@ class HierarchicalFieldStream final : public HierarchicalFieldStreamBase<FieldSt
   const FieldStreamType& current_stream() const override { return _current_stream; }
 
  public:
-  explicit HierarchicalFieldStream(InstanceKlass* klass) :
+  explicit HierarchicalFieldStream(const InstanceKlass* klass) :
     _interfaces(klass->transitive_interfaces()),
     _next_klass(klass),
     _current_stream(FieldStreamType(klass)),

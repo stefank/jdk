@@ -209,6 +209,82 @@ int ValueKlass::collect_fields(GrowableArray<SigEntry>* sig, int base_off, int n
   return count;
 }
 
+// handles null oops
+static bool equal_oops(oop obj1, oop obj2) {
+  if (obj1 == obj2) {
+    return true;
+  }
+
+  if (obj1 != nullptr && obj2 != nullptr && obj1->klass() == obj2->klass() && obj1->is_value_type()) {
+    ValueKlass* vk = ValueKlass::cast(obj1->klass());
+    return vk->equal_value_objects(obj1, 0, obj2, 0);
+  }
+  return false;
+}
+
+static bool equal_fields(char type, oop obj1, int offset1, oop obj2, int offset2) {
+  switch (type) {
+  case JVM_SIGNATURE_BOOLEAN:
+    return obj1->bool_field(offset1) == obj2->bool_field(offset2);
+  case JVM_SIGNATURE_CHAR:
+    return obj1->char_field(offset1) == obj2->char_field(offset2);
+  case JVM_SIGNATURE_FLOAT:
+    return *obj1->field_addr<juint>(offset1) == *obj2->field_addr<juint>(offset2);
+  case JVM_SIGNATURE_DOUBLE:
+    return *obj1->field_addr<julong>(offset1) == *obj2->field_addr<julong>(offset2);
+  case JVM_SIGNATURE_BYTE:
+    return obj1->byte_field(offset1) == obj2->byte_field(offset2);
+  case JVM_SIGNATURE_SHORT:
+    return obj1->short_field(offset1) == obj2->short_field(offset2);
+  case JVM_SIGNATURE_INT:
+    return obj1->int_field(offset1) == obj2->int_field(offset2);
+  case JVM_SIGNATURE_LONG:
+    return obj1->long_field(offset1) == obj2->long_field(offset2);
+  case JVM_SIGNATURE_CLASS:
+  case JVM_SIGNATURE_ARRAY:
+    return equal_oops(obj1->obj_field(offset1), obj2->obj_field(offset2));
+  }
+  ShouldNotReachHere();
+}
+
+static bool is_null_flat_field(oop obj, int offset, ValueKlass* klass) {
+  return klass->is_payload_marked_as_null(cast_from_oop<address>(obj) + offset);
+}
+
+bool ValueKlass::equal_value_objects(oop obj1, int offset1, oop obj2, int offset2) const {
+  for (HierarchicalFieldStream<JavaFieldStream> fld(this); !fld.done(); fld.next()) {
+    // ignore static fields
+    if (fld.access_flags().is_static()) {
+      continue;
+    }
+    int field_offset1 = offset1 + fld.offset() - (offset1 > 0 ? payload_offset() : 0);
+    int field_offset2 = offset2 + fld.offset() - (offset2 > 0 ? payload_offset() : 0);
+    if (fld.is_flat()) { // flat value field
+      InstanceKlass* holder_klass = fld.field_descriptor().field_holder();
+      ValueKlass* field_klass = holder_klass->get_value_type_field_klass(fld.index());
+      if (!fld.is_null_free_value_type()) {
+        bool field1_is_null = is_null_flat_field(obj1, field_offset1, field_klass);
+        bool field2_is_null = is_null_flat_field(obj2, field_offset2, field_klass);
+        if (field1_is_null != field2_is_null) {
+          return false;
+        }
+        if (field1_is_null) { // if both fields are null, go to next field
+          continue;
+        }
+      }
+
+      if (!field_klass->equal_value_objects(obj1, field_offset1, obj2, field_offset2)) {
+        return false;
+      }
+    } else {
+      if (!equal_fields(fld.signature()->char_at(0), obj1, field_offset1, obj2, field_offset2)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 // Support for the scalarized calling convention.
 //
 // For arguments, a value type can be passed in scalarized form instead of as a single

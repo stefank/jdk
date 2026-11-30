@@ -355,6 +355,11 @@ class ValueKlass: public InstanceKlass {
   template <typename T, class OopClosureType>
   inline void oop_iterate_value_payload_bounded(address payload, OopClosureType* closure, uintptr_t lo, uintptr_t hi);
 
+  // For heap-allocated objects offset is 0 and '*this' is obj1->klass() (== obj2->klass()).
+  // For flattened objects offset is the offset in the holder object, 'klass' is value object class.
+  // The object must be prechecked for non-null values.
+  bool equal_value_objects(oop obj1, int offset1, oop obj2, int offset2) const;
+
   // Support for the scalarized calling convention
   void initialize_calling_convention(TRAPS);
 

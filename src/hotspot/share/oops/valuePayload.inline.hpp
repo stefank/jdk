@@ -368,11 +368,8 @@ inline size_t ValuePayload::copy_size_in_bytes(const ValuePayload& src, const Va
   }
 }
 
-// FIXME: JVMTITagMapTable implementation - move this out of the JVMTI code
-extern bool equal_value_objects(oop obj1, int offset1, oop obj2, int offset2, ValueKlass* klass);
-
 inline bool ValuePayload::equals_non_null(const ValuePayload& other) const {
-  return equal_value_objects(container(), offset(), other.container(), other.offset(), klass());
+  return klass()->equal_value_objects(container(), offset(), other.container(), other.offset());
 }
 
 inline bool ValuePayload::equals_external_null(const ValuePayload* other) const {
