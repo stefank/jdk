@@ -72,6 +72,7 @@
 #include "utilities/copy.hpp"
 #include "utilities/dtrace.hpp"
 #include "utilities/exceptions.hpp"
+#include "utilities/globalDefinitions.hpp"
 #include "utilities/macros.hpp"
 
 /**
@@ -421,6 +422,30 @@ UNSAFE_ENTRY(void, Unsafe_PutFlatValue(JNIEnv *env, jobject unsafe, jobject obj,
   payload.write(valueOop(JNIHandles::resolve(value)), CHECK);
 } UNSAFE_END
 
+class OptionalBufferedValuePayload {
+  alignas(BufferedValuePayload) unsigned char _mem[sizeof(BufferedValuePayload)];
+  BufferedValuePayload* const _activated;
+
+  NONCOPYABLE(OptionalBufferedValuePayload);
+
+public:
+  OptionalBufferedValuePayload(oop value) :
+      _mem{},
+      _activated(value != nullptr
+           ? ::new (_mem) BufferedValuePayload(oop_cast<valueOop>(value))
+           : nullptr) {}
+
+  ~OptionalBufferedValuePayload() {
+    if (_activated != nullptr) {
+      _activated->~BufferedValuePayload();
+    }
+  }
+
+  BufferedValuePayload* get_or_null() {
+    return _activated;
+  }
+};
+
 static jobject cas_flat(jobject obj, jlong offset, jint layout, jclass vc, jobject expected, jobject x, TRAPS) {
   OptionalFlatLayout ofl = FlatLayoutEncoding::decode(layout);
   assert(ofl.is_flat(), "This method handles only flat layouts");
@@ -468,20 +493,12 @@ static jobject cas_flat(jobject obj, jlong offset, jint layout, jclass vc, jobje
 
   oop x_oop = JNIHandles::resolve(x);
 
-  alignas(BufferedValuePayload) char expected_payload_mem[sizeof(BufferedValuePayload)];
-  alignas(BufferedValuePayload) char x_payload_mem[sizeof(BufferedValuePayload)];
-
-  BufferedValuePayload* expected_payload = (expected_oop != nullptr)
-      ? ::new (expected_payload_mem) BufferedValuePayload(oop_cast<valueOop>(expected_oop))
-      : nullptr;
-
-  BufferedValuePayload* x_payload = (x_oop != nullptr)
-      ? ::new (x_payload_mem) BufferedValuePayload(oop_cast<valueOop>(x_oop))
-      : nullptr;
+  OptionalBufferedValuePayload expected_payload(expected_oop);
+  OptionalBufferedValuePayload x_payload(x_oop);
 
   HeapAccess<>::value_atomic_cmpxchg(payload,
-                                     expected_payload,
-                                     x_payload,
+                                     expected_payload.get_or_null(),
+                                     x_payload.get_or_null(),
                                      witness_payload);
 
   if (vk->supports_nullable_layouts() && vk->is_payload_marked_as_null(witness_payload.addr())) {
