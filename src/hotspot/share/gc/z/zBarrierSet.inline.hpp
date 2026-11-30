@@ -608,21 +608,6 @@ inline void ZBarrierSet::AccessBarrier<decorators, BarrierSetT>::value_atomic_cm
   }
 }
 
-template <DecoratorSet decorators, typename BarrierSetT>
-inline void ZBarrierSet::AccessBarrier<decorators, BarrierSetT>::value_atomic_xchg_in_heap(ValuePayload& dst, const ValuePayload& new_value, ValuePayload& witness) {
-  precond(dst.klass()->contains_oops());
-  precond(dst.size_in_bytes() == sizeof(zpointer));
-
-  // Hack decorators for now
-  typedef ZBarrierSet::AccessBarrier<decorators | ON_STRONG_OOP_REF, BarrierSetT> OopBarrier;
-
-  oop new_value_oop = OopBarrier::oop_load_in_heap((zpointer*)new_value.addr());
-
-  oop prev = OopBarrier::oop_atomic_xchg_in_heap((zpointer*)dst.addr(), new_value_oop);
-
-  OopBarrier::oop_store_in_heap((zpointer*)witness.addr(), prev);
-}
-
 //
 // Not in heap
 //

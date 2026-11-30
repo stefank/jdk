@@ -266,10 +266,6 @@ namespace AccessInternal {
     } while (true);
   }
 
-  void value_atomic_xchg(ValuePayload& dst, const ValuePayload& new_value, ValuePayload& witness) {
-    Unimplemented();
-  }
-
 #ifdef ASSERT
   void check_access_thread_state() {
     if (VMError::is_error_reported() || DebuggingContext::is_enabled()) {

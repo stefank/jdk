@@ -483,11 +483,6 @@ inline void FlatValuePayload::write_without_nullability_check(valueOop obj) {
   } else {
     // Copy the obj payload
     BufferedValuePayload obj_payload(obj);
-    if (UseNewCode) {
-      // Just get the compiler to compile.
-      HeapAccess<>::value_atomic_cmpxchg(*this, &obj_payload, &obj_payload, obj_payload);
-      HeapAccess<>::value_atomic_xchg(*this, obj_payload, obj_payload);
-    }
     copy_from(obj_payload);
   }
 }

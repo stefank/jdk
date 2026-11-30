@@ -282,31 +282,4 @@ value_atomic_cmpxchg_in_heap(ValuePayload& dst, const ValuePayload* compare_valu
   value_post_barrier(witness);
 }
 
-template <DecoratorSet decorators, typename BarrierSetT>
-inline void CardTableBarrierSet::AccessBarrier<decorators, BarrierSetT>::
-value_atomic_xchg_in_heap(ValuePayload& dst, const ValuePayload& new_value, ValuePayload& witness) {
-  const ValueKlass* md = dst.klass();
-
-  if (!md->contains_oops()) {
-    assert(false, "Shouldn't really be calling this");
-    // If we do not have oops in the flat array, we can just do a raw xchg.
-    Raw::value_atomic_xchg_in_heap(dst, new_value, witness);
-    return;
-  }
-
-  // Witness pre-barriers...
-  AccessBarrier<decorators & ~IS_DEST_UNINITIALIZED, BarrierSetT>::value_pre_barrier(witness);
-
-  // Pre-barriers...
-  value_pre_barrier(dst);
-
-  Raw::value_atomic_xchg_in_heap(dst, new_value, witness);
-
-  // Post-barriers...
-  value_post_barrier(dst);
-
-  // Witness post-barriers...
-  value_post_barrier(witness);
-}
-
 #endif // SHARE_GC_SHARED_CARDTABLEBARRIERSET_INLINE_HPP
