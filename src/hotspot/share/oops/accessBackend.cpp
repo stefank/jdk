@@ -22,9 +22,8 @@
  *
  */
 
-#include "oops/accessBackend.hpp"
-#include "accessBackend.inline.hpp"
 #include "gc/shared/collectedHeap.hpp"
+#include "oops/accessBackend.inline.hpp"
 #include "oops/accessDecorators.hpp"
 #include "oops/oop.inline.hpp"
 #include "oops/valuePayload.hpp"
